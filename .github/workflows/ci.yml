@@ -9,7 +9,23 @@ env:
   URL: http://127.0.0.1:8081/api/health   # 외부에서 접속하는 고정 주소 (nginx 프록시)
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+
+      - name: Install test dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
   build:
+    needs: test
     runs-on: self-hosted
     steps:
       - name: Checkout code
