@@ -3,6 +3,8 @@ name: CI Verification
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 env:
   IMAGE: stock-analyzer
@@ -26,6 +28,7 @@ jobs:
 
   build:
     needs: test
+    if: github.event_name == 'push'
     runs-on: self-hosted
     steps:
       - name: Checkout code
@@ -83,7 +86,7 @@ jobs:
           elseif (docker ps -q -f 'name=^stock-green$')  { $old = 'stock-green'; $new = 'stock-blue' }
           else {
             docker rm -f stock-blue | Out-Null
-            docker run -d --name stock-blue --network $net $env:IMAGE | Out-Null
+            docker run -d --name stock-blue --network $net -e FACTCHAT_API_KEY="${{ secrets.FACTCHAT_API_KEY }}" $env:IMAGE | Out-Null
             for ($i = 0; $i -lt 60; $i++) { if (Healthy 'stock-blue') { break }; Start-Sleep -Seconds 1 }
             $old = 'stock-blue'; $new = 'stock-green'
             $proxyFresh = $true
@@ -98,7 +101,7 @@ jobs:
 
           # 4) DURING: 새 슬롯 기동 -> 준비될 때까지 계속 요청 -> 프록시 전환 -> 계속 요청
           docker rm -f $new | Out-Null
-          docker run -d --name $new --network $net $env:IMAGE | Out-Null
+          docker run -d --name $new --network $net -e FACTCHAT_API_KEY="${{ secrets.FACTCHAT_API_KEY }}" $env:IMAGE | Out-Null
           for ($i = 0; $i -lt 120; $i++) {
             Check 'During'
             if (Healthy $new) { break }
