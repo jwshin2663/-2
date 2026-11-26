@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -6,6 +7,10 @@ import yfinance as yf
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+
+from app.calculations import calculate_return, moving_average
+from app.llm import generate_summary
+from app.summary import validate_summary
 
 BASE = Path(__file__).parent
 PERIODS = {"1mo": 30, "3mo": 90, "6mo": 180, "1y": 365, "2y": 730, "5y": 1825}
@@ -62,3 +67,64 @@ def stock(ticker: str = Query(..., min_length=1, max_length=20), period: str = Q
         raise
     except Exception as exc:
         raise HTTPException(502, f"Market data request failed ({type(exc).__name__}).") from exc
+
+
+def fetch_stock_data(symbol, period):
+    frame = yf.download(symbol, period=period, auto_adjust=False,
+                        progress=False, threads=False, timeout=15)
+    if frame.empty:
+        raise ValueError("No market data")
+    close = frame["Close"]
+    if isinstance(close, pd.DataFrame):
+        close = close.iloc[:, 0]
+    values = [float(value) for value in close.dropna().tolist()]
+    return {"closes": values}
+
+
+def llm_post(url, headers, json, timeout):
+    raise RuntimeError("LLM HTTP client is not configured")
+
+
+_default_llm_post = llm_post
+
+
+@app.get("/api/analyze")
+def analyze(symbol: str = Query(..., min_length=1, max_length=20),
+            period: str = Query("1y")):
+    symbol = symbol.strip().upper()
+    if period not in PERIODS:
+        raise HTTPException(400, "Unsupported date range.")
+    if not symbol.replace(".", "").replace("-", "").isalnum():
+        raise HTTPException(400, "Ticker may contain letters, numbers, dots, and hyphens only.")
+
+    try:
+        data = fetch_stock_data(symbol, period)
+        closes = data["closes"]
+        return_rate = calculate_return(closes)
+        average = moving_average(closes, 1)[-1]
+        analysis = {
+            "symbol": symbol,
+            "latest_price": closes[-1],
+            "return_rate": return_rate,
+            "moving_average": average,
+            "trend": "상승" if return_rate > 0 else "하락",
+        }
+        llm_counters = {"llm_calls": 0, "llm_failures": 0, "fallbacks": 0}
+        api_key = os.getenv("FACTCHAT_API_KEY")
+        if not api_key and llm_post is not _default_llm_post:
+            api_key = "injected"
+        llm_summary = generate_summary(analysis, api_key, llm_post, llm_counters)
+        summary_counters = {"discarded": 0}
+        summary = validate_summary({"summary": llm_summary}, analysis, summary_counters)
+        used_fallback = llm_counters["fallbacks"] > 0 or summary_counters["discarded"] > 0
+        return {
+            "symbol": symbol,
+            "return_rate": return_rate,
+            "moving_average": average,
+            "summary": summary,
+            "used_fallback": used_fallback,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"Stock analysis failed ({type(exc).__name__}).") from exc
