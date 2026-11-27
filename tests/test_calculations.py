@@ -33,3 +33,9 @@ def test_invalid_closing_prices_raise_value_error(prices):
 def test_moving_average_period_longer_than_data_raises_value_error():
     with pytest.raises(ValueError):
         moving_average([10, 20], 3)
+
+
+@pytest.mark.parametrize("period", [0, -1, 1.5])
+def test_invalid_moving_average_period_raises_value_error(period):
+    with pytest.raises(ValueError):
+        moving_average([10, 20], period)
