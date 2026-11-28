@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 import main
@@ -81,3 +82,25 @@ def test_two_invalid_llm_responses_return_template_and_mark_fallback(monkeypatch
     assert body["used_fallback"] is True
     assert "10.0" in body["summary"]
     assert len(post.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "error",
+    [KeyError("secret_internal_key"), TimeoutError()],
+    ids=["key-error", "timeout"],
+)
+def test_market_data_errors_return_generic_message_without_internal_details(
+    monkeypatch, error
+):
+    def failing_market_data(symbol, period):
+        raise error
+
+    monkeypatch.setattr(main, "fetch_stock_data", failing_market_data)
+    client = TestClient(main.app)
+
+    response = client.get("/api/analyze?symbol=TEST&period=1mo")
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Stock analysis failed."
+    assert type(error).__name__ not in response.text
+    assert "secret_internal_key" not in response.text
