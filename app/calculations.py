@@ -14,6 +14,8 @@ def calculate_return(prices):
 
 def moving_average(prices, period):
     _validate_prices(prices)
+    if isinstance(period, bool) or not isinstance(period, int) or period <= 0:
+        raise ValueError("period must be a positive integer")
     if period > len(prices):
         raise ValueError("period must not exceed the number of prices")
 
