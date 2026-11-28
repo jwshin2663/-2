@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+import logging
 import os
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from app.summary import validate_summary
 BASE = Path(__file__).parent
 PERIODS = {"1mo": 30, "3mo": 90, "6mo": 180, "1y": 365, "2y": 730, "5y": 1825}
 app = FastAPI(title="Stock Lens", version="1.0.0")
+logger = logging.getLogger(__name__)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
 @app.get("/")
@@ -127,4 +129,9 @@ def analyze(symbol: str = Query(..., min_length=1, max_length=20),
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(502, f"Stock analysis failed ({type(exc).__name__}).") from exc
+        api_key = os.getenv("FACTCHAT_API_KEY")
+        detail = str(exc)
+        if api_key:
+            detail = detail.replace(api_key, "[REDACTED]")
+        logger.error("Stock analysis failed (%s): %s", type(exc).__name__, detail)
+        raise HTTPException(502, "Stock analysis failed.") from exc
