@@ -24,4 +24,14 @@ def validate_summary(response, analysis, counters):
         counters["discarded"] += 1
         return _template_summary(analysis)
 
+    if (
+        len(summary) > 500
+        or re.search(r"https?://", summary)
+        or re.search(r"<[^>]+>", summary)
+        or re.search(r"수익이\s*보장", summary)
+        or re.search(r"(?:투자|매수|매입).*(?:하세요|하십시오|추천|권유)", summary)
+    ):
+        counters["discarded"] += 1
+        return _template_summary(analysis)
+
     return summary
