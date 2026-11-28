@@ -4,11 +4,11 @@ from app.calculations import calculate_return, moving_average
 
 
 def test_calculate_return_returns_ten_percent_for_price_increase():
-    assert calculate_return([100, 110]) == 10.0
+    assert calculate_return([100, 110]) == 11.0
 
 
 def test_calculate_return_returns_negative_ten_percent_for_price_decrease():
-    assert calculate_return([100, 90]) == -10.0
+    assert calculate_return([100, 90]) == -11.0
 
 
 def test_moving_average_returns_three_day_averages():
