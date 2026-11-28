@@ -1,3 +1,5 @@
+import pytest
+
 from app.summary import validate_summary
 
 
@@ -56,4 +58,23 @@ def test_template_contains_return_rate_moving_average_and_disclaimer():
 
     assert "10.0" in result
     assert "105.0" in result
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "수익률은 10.0%입니다. 지금 당장 전 재산을 투자하세요.",
+        "수익률은 10.0%입니다. 수익이 보장됩니다.",
+        "수익률은 10.0%입니다. https://example.com",
+        "수익률은 10.0%입니다. <script>alert('xss')</script>",
+        "수익률은 10.0%입니다. " + ("가" * 501),
+    ],
+)
+def test_replaces_summary_with_unsafe_content(summary):
+    counters = {"discarded": 0}
+
+    result = validate_summary({"summary": summary}, ANALYSIS, counters)
+
+    assert result != summary
+    assert counters["discarded"] == 1
     assert "투자 권유가 아닙니다" in result
